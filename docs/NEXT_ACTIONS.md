@@ -1,4 +1,4 @@
-# NEXT ACTIONS — Fallout 2 Reborn Mobile
+# NEXT ACTIONS — RADZONE
 
 **Priority Order**: P0 (Critical) → P1 (High) → P2 (Medium) → P3 (Low)
 
@@ -100,7 +100,7 @@
 git status && git log -3 --oneline
 
 # Recovery validation
-cd /tmp && git clone https://github.com/rf24kja/Fallout-mobile.git test_recovery && cd test_recovery && godot --path . --check-only
+cd /tmp && git clone https://github.com/rf24kja/RADZONE.git test_recovery && cd test_recovery && godot --path . --check-only
 
 # Build debug APK
 godot --headless --export-debug "Android" builds/android/Fallout2_Reborn_Mobile_Debug.apk
@@ -147,10 +147,171 @@ git add docs/ README.md AGENTS.md && git commit -m "docs: update project documen
 
 | ID | Task | Notes |
 |----|------|-------|
-| A-1 | **PR + merge `feature/inventory-radzone-icons`** | ✅ PR #36 open: https://github.com/rf24kja/Fallout-mobile/pull/36 (head `a569163`, base `master`). Merge pending owner review |
-| A-2 | **Materialise `anchor_*` in the remaining 8 scenes** | ✅ DONE (branch `fix/ui-anchor-presets`, PR #38). 47 nodes across 8 scenes: `ui/called_shot_panel.tscn` (16), `ui/combat_hud.tscn` (10), `ui/combat_ui.tscn` (8), `ui/dialogue_ui.tscn` (4), `ui/quest_log.tscn` (3), `world/test_map.tscn` (4), `entities/npc.tscn` (1), `entities/world_item.tscn` (1). `main_menu.tscn` was verified clean (no inert anchors). Also fixed 26 parent paths in combat_hud/quest_log and added `unique_name_in_owner=true` to 15 nodes in called_shot_panel.tscn. Test `scripts/tests/test_ui_layout_integrity.gd`: CHECKS=72, FAILURES=0, RESULT: ALL PASS. Merge pending owner review: https://github.com/rf24kja/Fallout-mobile/pull/38 |
+| A-1 | **PR + merge `feature/inventory-radzone-icons`** | ✅ PR #36 open: https://github.com/rf24kja/RADZONE/pull/36 (head `a569163`, base `master`). Merge pending owner review |
+| A-2 | **Materialise `anchor_*` in the remaining 8 scenes** | ✅ DONE (branch `fix/ui-anchor-presets`, PR #38). 47 nodes across 8 scenes: `ui/called_shot_panel.tscn` (16), `ui/combat_hud.tscn` (10), `ui/combat_ui.tscn` (8), `ui/dialogue_ui.tscn` (4), `ui/quest_log.tscn` (3), `world/test_map.tscn` (4), `entities/npc.tscn` (1), `entities/world_item.tscn` (1). `main_menu.tscn` was verified clean (no inert anchors). Also fixed 26 parent paths in combat_hud/quest_log and added `unique_name_in_owner=true` to 15 nodes in called_shot_panel.tscn. Test `scripts/tests/test_ui_layout_integrity.gd`: CHECKS=72, FAILURES=0, RESULT: ALL PASS. Merge pending owner review: https://github.com/rf24kja/RADZONE/pull/38 |
 | A-3 | **Audit `anchors_preset` values against intent** | The preset numbers in the `.tscn` files do not match the offsets' intent; treat them as unreliable and derive anchors from offsets only. |
 | A-4 | **Assign the unambiguous remaining RADZONE crops** | `medkit`, `stim_injector`, `pistol`, `pistol_ammo`, `shotgun_shells`, `wrench`, `heavy_revolver`, `compact_submachine_gun`, `scavenged_medicine_bottles`, `patched_leather_coat`, `helmet_with_goggles` — needs an owner decision per crop; do not guess. |
 | A-5 | **Resolve the duplicate object** | `wave09_unique/objects/salvaged_surgical_tools.png` and `wave12/objects/surgical_tool_roll_256.png` look identical — one object, two IDs, violating the "one object = one ID" rule. |
 | A-6 | **Wave13 preview + QA review** | Check `art/radzone-wave13-settlement-props` preview scene and its QA report; prepare visual evidence for a merge decision. Do NOT merge automatically. |
 | A-7 | **Android validation of the inventory** | Real device capture; do not claim Android validation without runtime proof. |
+
+---
+
+## Release 1.0 — Post-Integration Actions (2026-11-24)
+
+| ID | Task | Status |
+|----|------|--------|
+| R-1 | Attach Android device/emulator → install APK → playthrough smoke test | ✅ DONE: Release APK installs & boots on emulator (0 SCRIPT ERROR / 0 crash); full 19-step gameplay validated headlessly (`test_full_playthrough.gd` 19/19 PASS). ADB screencap black = emulator GPU capture limitation; same code visually confirmed via desktop viewport capture + debug APK. |
+| R-2 | Owner decision: merge PR #36 / #38 / Wave13 review branch | PENDING owner |
+| R-3 | Implement virtual joystick + safe-area insets for full mobile control | ✅ DONE (this branch): `scripts/ui/mobile_controls.gd` + `scenes/ui/mobile_controls.tscn`, joystick branch in `player.gd`, test 54/54 PASS. Android on-device validation still pending (R-1). |
+| R-4 | Android visual QA of RADZONE draft art (all staged_unapproved) | NOT STARTED |
+| R-5 | Integrate remaining RADZONE categories after art approval | PENDING art approval |
+
+**Release 1.0 status**: integration branch `release/1.0-integration` pushed (`d5370f6`, `092b1ce`); signed APK built with SHA256 `61cca9564075d3cd00ffdc3c6e382804c305106a5530b3f8d814444680bb23ab`; 13 tests green. NOT a final release — runtime playthrough + owner PR decisions pending.
+
+
+---
+
+## Campaign Engine + Original Data Importer (2026-11-24)
+
+| ID | Task | Status |
+|----|------|--------|
+| C-1 | Locate original Fallout 2 data locally | ✅ DONE — GOG install `C:\Code\REA_FALLOUT\Fallout2\` (master.dat 333MB, critter.dat 167MB, patch000.dat, 81 MAP .SAV, proto). Extracted to gitignored `.local/`. |
+| C-2 | Write DAT/MSG/PRO/MAP importer | ✅ DONE — `tools/fallout2_import/` (dat_reader, msg_parser, pro_parser, map_parser, import_all). `--verify` OK: items 492 / critters 483 / quests 113 / locations 80 / maps 171 / dialogues 801. Output stays in gitignored `.local/generated/`. |
+| C-3 | Campaign engine layer (world map, locations, quests, dialogues) | ✅ DONE — `scripts/campaign/` (9 files), `scenes/campaign/campaign_root.tscn`, test 53 checks PASS. Consumes importer JSON via defensive adapter, graceful degradation without licensed data. |
+| C-4 | JSON.parse_string Godot 3→4 API bugs | ✅ DONE — `scripts/quest_manager.gd` + `scripts/core/save_system.gd` return Dictionary directly. |
+| C-5 | Wire campaign root into main scene / playable loop | PENDING |
+| C-6 | Real 19-step playthrough automation | PENDING |
+| C-7 | Rebuild + re-sign APK with new code, SHA256 | PENDING |
+| C-8 | Android emulator install/screenshots/logcat | ✅ DONE (with caveat): install + launch + logcat OK (0 SCRIPT ERROR); ADB screencap remains black due to emulator GPU/compositor capture limitation, not a game defect — visual confirmation via desktop capture `artifacts/qa/campaign_playable_desktop.png`. |
+| M1-1 | Full new-game character creation (m01691) | ✅ DONE — commit `9897e08`; creation scene/API, vanilla formulas, save/load, 12/12 test PASS, step 3 of playthrough PASS. |
+| M1-2 | Full barter/trade with merchants (m01691) | ✅ DONE — commit `64830b4`; TradeSystem, merchant NPC, two-pane UI, vanilla buy formula, atomic buy/sell, save/load, 15/15 trade tests, step 14 of playthrough PASS. |
+| M1-3 | Rebuild + sign + verify new APK, update PR #39 and docs | ✅ DONE — final APK `Fallout2_Reborn_Mobile_Release_Final.apk` (SHA256 `9E7ECF6C...AE0D65`), built after UI-anchor fix, apksigner v2+v3 OK, installed/launched on `emulator-5554` (`pidof` 2605) with no crash; ADB screencap still black so Android visual QA is NOT confirmed. Docs synced; PR #39 stays OPEN, not merged. |
+
+**License note**: original licensed data stays in gitignored `.local/` and is NEVER published to public GitHub. Only Python importer source + synthetic-fixture tests are committed.
+
+## Fallout 2 Fidelity Corrections (m01692, 2026-11-28)
+
+| ID | Task | Status |
+|----|------|--------|
+| M2-1 | Full 16-trait support + source-verified effects | DONE - missing 6 traits added; Bloody Mess visual-only, Sex Appeal flag only (effect unverified) |
+| M2-2 | SPECIAL/derived formulas and single source of truth | DONE - `CharacterCreationRules.derive_stats()` reused by creation/CharacterSystem/GameManager; HP/AP/AC/heal/crit/carry/melee corrected |
+| M2-3 | SP/level + perk progression + Master Trader | DONE - source-backed SP formula, 37-rank cap, progression 3(+Skilled), Master Trader at level12/Barter75/INT7 |
+| M2-4 | Barter reaction + party-best + real barter_mod caller | DONE - vanilla thresholds, party-best includes player, dialogue/NPC/UI plumbing, save wrapper backward compatible |
+| M2-5 | Numeric source-backed tests | DONE - special fidelity 81/81, creation 13/13, trade 19/19, full regression green |
+| M2-6 | Docs / PR #39 | DONE - matrix + project docs updated, commits pushed, PR description updated; PR remains OPEN |
+| M2-7 | Rebuild signed APK after m01692 | PENDING - not requested by m01692; current APK reflects m01691 only |
+
+## m01693 — Next actions after vanilla fidelity closure (2026-12-10)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M3-1 | Age 16–35 + clamp старых сейвов | DONE (creation 17/17) |
+| M3-2 | Finesse DR+30 не-bypass, player only | DONE (dtdr 42/42) |
+| M3-3 | Jinxed player-scoped для любого атакующего | DONE (critical 29/29) |
+| M3-4 | Critical tables 19 типов + player + CF 7×5, called-shot penalties/AP | DONE (critical 29/29, ap 36/36) |
+| M3-5 | Chems: addiction/duration/withdrawal + save-load | DONE (chems 10/10) |
+| M3-6 | UI QA усилен (1085 проверок), дефекты сцен/hud/quest_log исправлены | DONE (PASS=1068 FAIL=0 SKIP=17) |
+| M3-7 | Sex Appeal numeric effect | BLOCKED — нет источника (C++ только enum; 1443 .int пусто). Нужен мануал/скриптовый источник с числом |
+| M3-8 | Bloody Mess death animation | PARTIAL — нужен death-anim ассет/состояние в combat UI |
+| M3-9 | Android visually-verified QA | см. отчёт m01693; install/launch ≠ visual PASS |
+| M3-10 | Следующий этап: полная кампания Fallout 2 | план — section I финального отчёта m01693 |
+
+
+## m01694 — Next actions after mobile UI closure (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M4-1 | Pause/Options/Map/Quest log доступны в игре | DONE (test_pause_options 71/71) |
+| M4-2 | Android back открывает паузу | DONE (player.gd) |
+| M4-3 | CombatUI реально инстанцируется в бою | DONE (playthrough 19/19) |
+| M4-4 | APK m01694 собран и подписан | DONE (SHA256 в PROJECT_STATE.md) |
+| M4-5 | Визуальный QA на Android | PENDING — GPU эмулятора не рендерит (Vulkan present error 5; GLES shader link failed). Нужен реальный девайс или эмулятор с рабочим GPU |
+| M4-6 | Лицензионные данные .local в APK / импорт через user://fallout2_data | PENDING — без данных кампания на устройстве пустая |
+| M4-7 | Аудио (сейчас есть только громкость в настройках) | PENDING |
+| M4-8 | Sex Appeal / Bloody Mess / age-модификаторы | BLOCKED/PARTIAL (см. m01693) |
+
+
+## m01695 (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M5-1 | 16 Traits отображаются в создании персонажа (было 10) | DONE (TRAIT_ORDER) |
+| M5-2 | Данные кампании упакованы в локальный APK | DONE (`licensed_data/generated`, gitignored) |
+| M5-3 | APK m01695 собран и подписан | DONE (SHA256 в PROJECT_STATE.md) |
+| M5-4 | Visual/interactive QA на Android | PENDING — эмулятор на llvmpipe замирает; нужен реальный девайс |
+| M5-5 | Аудио, радиация (нет ассетов/данных предметов) | BLOCKED — нет исходных данных |
+
+
+## m01695a (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M5a-1 | Android package name = `asia.go24.wastelandprototype` | DONE (Godot 4 ключи `package/unique_name`/`package/name`) |
+| M5a-2 | Visual/interactive QA на Android | PENDING — эмулятор не представляет Vulkan-кадр (error 5) на этом хосте |
+
+
+## m01695b (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M5b-1 | SFX-ассеты и AudioManager | DONE (4 сгенерированных WAV, автоклик, выстрел) |
+| M5b-2 | Иконки приложения (icon/foreground/background) | DONE (процедурные PNG) |
+| M5b-3 | Оригинальные звуки Fallout 2 (.ACM) | PENDING — нужен декодер ACM (sound_decoder.cc) |
+
+
+## m01695c (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M5c-1 | Ребрендинг RADZONE (проект, пресеты, GitHub) | DONE |
+| M5c-2 | Чистая сборка без лицензионных данных | DONE (0 записей licensed_data в APK) |
+| M5c-3 | Оригинальные SFX Fallout 2 (ACM → WAV) | DONE локально (в сборку не входят) |
+| M5c-4 | Визуальный QA на Android | BLOCKED (Vulkan present error 5 на эмуляторе) |
+
+
+## Issue #7 (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| I7-1 | Видимое оружие/броня игрока, 8 направлений | DONE (121/121 тест) |
+| I7-2 | Ремонт legacy SpriteFrames | DONE (25 оружий + 4 armor tier) |
+| I7-3 | NPC/companion визуалы, adult/elder/child rigs | PENDING |
+| I7-4 | Android-скриншоты | BLOCKED (Vulkan present error 5 на эмуляторе) |
+| I2-1 | Issue #2: PNG-мастера v2 | BLOCKED: нужен архив `RADZONE_Visual_Development_v2_2026-11-09.zip` (SHA-256 3e3e7f15…) |
+
+- 2026-12-12: I7-3 обновлён: seed-вариация NPC (tint/scale) DONE с тестом 37/37; distinct rigs (elder/child) PENDING — нужен новый арт.
+
+
+## m01695e (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| M5e-1 | RadiationSystem по ванильным правилам | DONE (44 проверки) |
+| M5e-2 | RadAway/rad-источники в данных | PENDING — в данных нет предметов с reduce_rad и rad-источников |
+| M5e-3 | Смерть персонажа от радиации | PENDING — нужно решение по death flow в GameManager |
+
+
+## Death flow (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| D-1 | Смерть при hp <= 0 и фатальной радиации | DONE |
+| D-2 | Death screen с загрузкой сохранения и выходом в меню | DONE |
+| D-3 | Источники урона игроку в мире (бой) | PENDING — игрок пока не регистрируется как combatant |
+
+
+## Player combatant (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| D-3 | Источники урона игроку в мире (бой) | DONE (player combatant + HP write-back; D-3 из таблицы выше закрыт этой секцией) |
+| D-4 | Маппинг экипировки в боевые поля combatant | PARTIAL — оружие/броня передаются как есть из Inventory |
+
+
+## Weapon mapping (2026-12-12)
+
+| ID | Задача | Статус |
+|---|---|---|
+| D-4a | Маппинг оружия в боевые поля combatant | DONE (`build_combat_weapon`) |
+| D-4b | Маппинг брони (DT/DR по типам урона) | PARTIAL — передаются `damage_resistance`/`damage_threshold` как есть |

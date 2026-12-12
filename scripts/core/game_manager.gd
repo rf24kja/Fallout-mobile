@@ -1,6 +1,10 @@
 class_name GameManager
 extends Node
 
+const CharacterCreationRules = preload("res://scripts/systems/character_creation.gd")
+
+signal player_died
+
 ## Central game state manager. Handles game flow, state persistence, and system coordination.
 
 var save_system
@@ -14,6 +18,8 @@ var player_data: Dictionary = {}
 var world_state: Dictionary = {}
 var quest_flags: Dictionary = {}
 var game_time: float = 0.0  # In-game hours
+var _death_active := false
+var _death_overlay: CanvasLayer = null
 
 func _ready() -> void:
 	save_system = get_node_or_null("/root/SaveSystem")
@@ -34,6 +40,8 @@ func _ready() -> void:
 	if character_system:
 		character_system.level_up.connect(_on_level_up)
 		character_system.xp_gained.connect(_on_xp_gained)
+		if character_system.has_signal("radiation_changed"):
+			character_system.radiation_changed.connect(_on_radiation_changed)
 
 func _refresh_eventbus_connections() -> void:
 	event_bus = get_node_or_null("/root/EventBus")
@@ -110,6 +118,93 @@ func _load_default_state() -> void:
 	quest_flags = {}
 	game_time = 0.0
 
+## Apply a validated PHASE 1 character-creation config and enter the campaign.
+## Returns false (leaving the current state untouched) when the config is invalid.
+func apply_character_config(config: Dictionary) -> bool:
+	# Legacy saves and imported configs may carry an age outside the vanilla
+	# 16..35 range (character_editor.cc characterEditorEditAge()). Clamp it here
+	# so an old save still loads; CharacterCreationRules.validate() stays strict
+	# for the creation UI, which owns the real player input.
+	var config_copy: Dictionary = config.duplicate(true)
+	config_copy["age"] = clampi(int(config_copy.get("age", 25)),
+		CharacterCreationRules.MIN_AGE, CharacterCreationRules.MAX_AGE)
+	config = config_copy
+
+	var validation: Dictionary = CharacterCreationRules.validate(config)
+	if not bool(validation.get("ok", false)):
+		print("GameManager: character config rejected: ", validation.get("errors", []))
+		return false
+
+	var calculated: Dictionary = CharacterCreationRules.calculate(config)
+	var character_system = _get_character_system()
+	if character_system and character_system.has_method("apply_created_character"):
+		character_system.apply_created_character(config, calculated)
+
+	var effective: Dictionary = calculated.get("special_effective", {}).duplicate(true)
+	var skills: Dictionary = calculated.get("skills", {}).duplicate(true)
+	var derived: Dictionary = calculated.get("derived", {})
+	var caps := 150
+	var max_hp := int(derived.get("max_hp", 15 + int(effective.get("might", 5)) + int(effective.get("vigor", 5)) * 2))
+	var max_ap := int(derived.get("max_action_points", 5 + int(int(effective.get("dexterity", 5)) / 2)))
+
+	player_data = {
+		"name": str(config.get("name", "Vault Dweller")).strip_edges(),
+		"gender": str(config.get("gender", "male")),
+		"age": int(config.get("age", 25)),
+		"level": 1,
+		"xp": 0,
+		"xp_to_next": 1000,
+		"hp": max_hp,
+		"max_hp": max_hp,
+		"ap": max_ap,
+		"max_ap": max_ap,
+		"caps": caps,
+		"special": (config.get("special", {}) as Dictionary).duplicate(true),
+		"effective_special": effective,
+		"traits": (config.get("traits", []) as Array).duplicate(),
+		"skills": skills,
+		"tag_skills": (config.get("tag_skills", []) as Array).duplicate(),
+		"perks": [],
+		"inventory": [],
+		"equipment": {
+			"weapon": null,
+			"armor": null
+		},
+		"position": Vector2(200, 200)
+	}
+
+	# CharacterSystem is the single source of truth for the created character.
+	var sheet: Dictionary = get_character_sheet()
+	if not sheet.is_empty():
+		player_data["hp"] = int(sheet.get("hp", max_hp))
+		player_data["max_hp"] = int(sheet.get("max_hp", max_hp))
+		player_data["ap"] = int(sheet.get("ap", max_ap))
+		player_data["max_ap"] = int(sheet.get("max_ap", max_ap))
+		player_data["skills"] = (sheet.get("skills", skills) as Dictionary).duplicate(true)
+
+	world_state = {}
+	quest_flags = {}
+	game_time = 0.0
+	var inventory = get_node_or_null("/root/Inventory")
+	if inventory:
+		# A new game must never inherit items/equipment from a previous session.
+		# Clear equipment slots directly: unequip_item() puts items back into `items`.
+		var equipment_slots = inventory.get("equipment")
+		if equipment_slots is Dictionary:
+			for slot in (equipment_slots as Dictionary).keys():
+				equipment_slots[slot] = null
+		if inventory.has_method("clear"):
+			inventory.call("clear")
+		if inventory.has_method("clear_chems"):
+			inventory.call("clear_chems")
+		inventory.caps = caps
+	current_map = "campaign_root"
+	change_state(1)
+	var event_bus = _get_eventbus()
+	if event_bus:
+		event_bus.emit("stats_changed", ["special", effective])
+	return true
+
 func change_state(new_state: int) -> void:
 	if current_state == new_state:
 		return
@@ -119,6 +214,8 @@ func change_state(new_state: int) -> void:
 	print("Game state: ", old_state, " -> ", new_state)
 
 func _match_state(state: int) -> void:
+	if state != 4:
+		_hide_combat_ui()
 	match state:
 		0:  # MAIN_MENU
 			Engine.set_time_scale(1.0)
@@ -139,9 +236,28 @@ func _match_state(state: int) -> void:
 			Engine.set_time_scale(0.0)
 
 func _show_combat_ui() -> void:
-	var combat_ui = get_node_or_null("/root/CombatUI") or get_tree().root.get_node_or_null("CombatUI")
+	# CombatUI is a scene, not an autoload: create it on first combat so the
+	# in-game combat interface is actually reachable in normal gameplay.
+	var combat_ui = get_tree().root.get_node_or_null("CombatUI")
+	if combat_ui == null:
+		var combat_ui_scene = load("res://scenes/ui/combat_ui.tscn")
+		if combat_ui_scene:
+			combat_ui = combat_ui_scene.instantiate()
+			combat_ui.name = "CombatUI"
+			get_tree().root.add_child(combat_ui)
 	if combat_ui:
-		combat_ui.show_combat()
+		if combat_ui.has_method("show_combat"):
+			combat_ui.call("show_combat")
+		elif combat_ui.has_method("show"):
+			combat_ui.call("show")
+
+func _hide_combat_ui() -> void:
+	var combat_ui = get_tree().root.get_node_or_null("CombatUI")
+	if combat_ui:
+		if combat_ui.has_method("hide_combat"):
+			combat_ui.call("hide_combat")
+		elif combat_ui.has_method("hide"):
+			combat_ui.call("hide")
 
 func get_player_stat(stat: String) -> int:
 	return player_data.special.get(stat, 5)
@@ -155,17 +271,34 @@ func modify_player_stat(stat: String, delta: int) -> void:
 	set_player_stat(stat, get_player_stat(stat) + delta)
 
 func _recalculate_derived_stats() -> void:
-	var s = player_data.special
-	# HP = 15 + Might + Vigor * 2
-	player_data.max_hp = 15 + s.might + s.vigor * 2
-	player_data.hp = min(player_data.hp, player_data.max_hp)
-	# AP = 5 + Dexterity / 2
-	player_data.max_ap = 5 + int(s.dexterity / 2)
-	player_data.ap = min(player_data.ap, player_data.max_ap)
-	# Carry Weight = 25 + Might * 25
-	# Sequence = Awareness * 2
-	# Healing Rate = Vigor / 3
-	# Critical Chance = Fortune / 2
+	# Mirror the shared vanilla calculation used at character creation. Traits
+	# and level are included; HP/AP are clamped but other derived values are
+	# exposed for combat, dialogue and inventory consumers.
+	var base_special: Dictionary = player_data.get("special", {})
+	var effective: Dictionary = player_data.get("effective_special", base_special)
+	var traits: Array = player_data.get("traits", [])
+	# Active chem bonuses (and withdrawal penalties) are layered on top of the
+	# stored SPECIAL instead of mutating it, so a drug wearing off restores the
+	# original values.
+	var chem_mods: Dictionary = {}
+	var inventory = get_node_or_null("/root/Inventory")
+	if inventory and inventory.has_method("get_chem_stat_modifiers"):
+		chem_mods = inventory.call("get_chem_stat_modifiers")
+	var effective_with_chems: Dictionary = effective.duplicate(true)
+	for stat in CharacterCreationRules.SPECIAL_KEYS:
+		var chem_delta := int(chem_mods.get(stat, 0))
+		if chem_delta != 0:
+			effective_with_chems[stat] = int(effective_with_chems.get(stat, 5)) + chem_delta
+	var derived: Dictionary = CharacterCreationRules.derive_stats(
+		effective_with_chems, traits, int(player_data.get("level", 1)), base_special)
+	var chem_ap := int(chem_mods.get("action_points", 0))
+	if chem_ap != 0:
+		derived["max_action_points"] = int(derived.get("max_action_points", 0)) + chem_ap
+	player_data["derived"] = derived.duplicate(true)
+	player_data.max_hp = int(derived.get("max_hp", player_data.max_hp))
+	player_data.hp = min(int(player_data.hp), player_data.max_hp)
+	player_data.max_ap = int(derived.get("max_action_points", player_data.max_ap))
+	player_data.ap = min(int(player_data.ap), player_data.max_ap)
 
 func add_xp(amount: int) -> void:
 	player_data.xp += amount
@@ -204,10 +337,12 @@ func advance_time(hours: float) -> void:
 
 func get_save_data() -> Dictionary:
 	var inventory = get_node_or_null("/root/Inventory")
+	var trade_system = get_node_or_null("/root/TradeSystem")
 	return {
 		"version": 2,
 		"player": player_data,
 		"inventory": inventory.get_save_data() if inventory else [],
+		"merchants": trade_system.get_save_data() if trade_system else {},
 		"world": world_state,
 		"quests": quest_flags,
 		"time": game_time,
@@ -262,10 +397,16 @@ func _migrate_v1_to_v2(data: Dictionary) -> Dictionary:
 	return migrated
 
 func load_save_data(data: Dictionary) -> void:
+	_clear_death_state()
 	# Migrate save data if needed
 	var migrated_data = _migrate_save_data(data)
 	
 	player_data = migrated_data.get("player", player_data)
+	# Legacy saves may store an age outside the vanilla 16..35 range; clamp on
+	# load instead of failing so old characters stay playable.
+	if typeof(player_data) == TYPE_DICTIONARY and player_data.has("age"):
+		player_data["age"] = clampi(int(player_data["age"]),
+			CharacterCreationRules.MIN_AGE, CharacterCreationRules.MAX_AGE)
 	world_state = migrated_data.get("world", {})
 	quest_flags = migrated_data.get("quests", {})
 	game_time = migrated_data.get("time", 0.0)
@@ -274,6 +415,11 @@ func load_save_data(data: Dictionary) -> void:
 	var inventory = get_node_or_null("/root/Inventory")
 	if inventory:
 		inventory.load_save_data(migrated_data.get("inventory", []))
+	
+	# Restore merchant stock/caps. Older saves have no "merchants" key -> skip.
+	var trade_system = get_node_or_null("/root/TradeSystem")
+	if trade_system and migrated_data.has("merchants"):
+		trade_system.load_save_data(migrated_data.get("merchants", {}))
 	
 	var cs = _get_character_system()
 	if cs and cs.has_method("load_save_data"):
@@ -311,7 +457,16 @@ func _on_load_requested(slot: int) -> void:
 	var data = save_system.load_game(slot)
 	if data:
 		load_save_data(data)
-		_get_eventbus().emit("scene_change_requested", ["res://scenes/world/" + current_map + ".tscn"])
+		# Resolve current_map to a scene path: full res:// paths and the campaign
+		# root are used directly; bare identifiers keep the legacy world/ layout.
+		var scene_path := ""
+		if current_map.begins_with("res://") or current_map.begins_with("user://"):
+			scene_path = current_map
+		elif current_map == "campaign_root":
+			scene_path = "res://scenes/campaign/campaign_root.tscn"
+		else:
+			scene_path = "res://scenes/world/" + current_map + ".tscn"
+		_get_eventbus().emit("scene_change_requested", [scene_path])
 
 func _on_scene_change_requested(scene_path: String) -> void:
 	print("GameManager: changing scene to ", scene_path)
@@ -319,6 +474,75 @@ func _on_scene_change_requested(scene_path: String) -> void:
 	# Debug: print scene tree after change - wait for scene to be instantiated
 	await get_tree().create_timer(0.2).timeout
 	_debug_scene_tree()
+
+## Applies damage to the player and resolves death. Returns damage actually dealt.
+func apply_player_damage(amount: int) -> int:
+	if amount <= 0 or _death_active:
+		return 0
+	var hp := int(player_data.get("hp", 0))
+	var dealt := mini(amount, maxi(hp, 0))
+	player_data["hp"] = maxi(hp - amount, 0)
+	check_player_death()
+	return dealt
+
+## Vanilla death resolution: HP depleted, or a SPECIAL stat driven below 1 by
+## radiation (critter.cc:598-612). Idempotent; returns true while dead.
+func check_player_death() -> bool:
+	if _death_active:
+		return true
+	var fatal_radiation := false
+	var cs = _get_character_system()
+	if cs and cs.has_method("is_radiation_fatal"):
+		fatal_radiation = cs.is_radiation_fatal()
+	if int(player_data.get("hp", 1)) > 0 and not fatal_radiation:
+		return false
+	_death_active = true
+	player_data["hp"] = 0
+	player_died.emit()
+	_show_death_screen()
+	return true
+
+func is_player_dead() -> bool:
+	return _death_active
+
+func _on_radiation_changed(_rads: int) -> void:
+	check_player_death()
+
+func _show_death_screen() -> void:
+	if _death_overlay:
+		return
+	var screen := CanvasLayer.new()
+	screen.name = "DeathScreen"
+	screen.set_script(load("res://scripts/ui/death_screen.gd"))
+	get_tree().get_root().add_child(screen)
+	_death_overlay = screen
+	get_tree().paused = true
+
+func _on_death_load_requested() -> void:
+	load_last_save()
+
+func _on_death_menu_requested() -> void:
+	_clear_death_state()
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+## Loads the most recent save slot (list_saves is sorted newest first).
+func load_last_save() -> bool:
+	if not save_system:
+		return false
+	var saves: Array = save_system.list_saves()
+	if saves.is_empty():
+		return false
+	var slot := int(saves[0].get("slot", 0))
+	_clear_death_state()
+	_on_load_requested(slot)
+	return true
+
+func _clear_death_state() -> void:
+	_death_active = false
+	if is_instance_valid(_death_overlay):
+		_death_overlay.queue_free()
+	_death_overlay = null
+	get_tree().paused = false
 
 func _debug_scene_tree() -> void:
 	var root = get_tree().get_root()
@@ -374,9 +598,9 @@ func _on_combat_ended(victor: String, rewards: Dictionary) -> void:
 		for item in rewards.loot:
 			add_to_inventory(item)
 	
-	var combat_ui = get_node_or_null("/root/CombatUI") or get_tree().root.get_node_or_null("CombatUI")
-	if combat_ui:
-		combat_ui.hide_combat()
+	var combat_ui = get_tree().root.get_node_or_null("CombatUI")
+	if combat_ui and combat_ui.has_method("hide_combat"):
+		combat_ui.call("hide_combat")
 
 func _on_level_up(new_level: int, skill_points: int, perk_available: bool) -> void:
 	# Sync with local player_data
@@ -398,8 +622,81 @@ func _on_xp_gained(amount: int, total_xp: int) -> void:
 func start_combat(participants: Array) -> Dictionary:
 	var cs = _get_combat_system()
 	if cs:
-		return cs.start_combat(participants)
+		var roster: Array = participants.duplicate(true)
+		var has_player := false
+		for p in roster:
+			if typeof(p) == TYPE_DICTIONARY and str(p.get("team", "")) == "player":
+				has_player = true
+				break
+		if not has_player:
+			roster.push_front(build_player_combatant())
+		return cs.start_combat(roster)
 	return {}
+
+## Combatant entry for the player, backed by the live player_data. Combat keeps
+## copies, so damage dealt to this entry is written back by CombatSystem.
+func build_player_combatant() -> Dictionary:
+	var stats: Dictionary = player_data.get("effective_special", player_data.get("special", {}))
+	var combatant := {
+		"id": "player",
+		"name": str(player_data.get("name", "Player")),
+		"team": "player",
+		"hp": int(player_data.get("hp", 10)),
+		"max_hp": int(player_data.get("max_hp", 10)),
+		"ap": int(player_data.get("ap", 5)),
+		"max_ap": int(player_data.get("max_ap", 5)),
+		"stats": stats.duplicate(true),
+		"skills": (player_data.get("skills", {}) as Dictionary).duplicate(true),
+		"traits": (player_data.get("traits", []) as Array).duplicate(true)
+	}
+	var equipped := get_equipped_items()
+	var weapon = equipped.get("weapon")
+	if typeof(weapon) == TYPE_DICTIONARY and not (weapon as Dictionary).is_empty():
+		combatant["weapon"] = build_combat_weapon(weapon as Dictionary)
+	var armor = equipped.get("armor")
+	if typeof(armor) == TYPE_DICTIONARY and not (armor as Dictionary).is_empty():
+		combatant["armor"] = {
+			"damage_resistance": (armor as Dictionary).get("damage_resistance", {}),
+			"damage_threshold": (armor as Dictionary).get("damage_threshold", {})
+		}
+	return combatant
+
+# DamageType enum values of CombatSystem (combat_system.gd:17-25), keyed by
+# the string used in data/weapons.json.
+const COMBAT_DAMAGE_TYPES := {
+	"NORMAL": 0, "LASER": 1, "FIRE": 2, "PLASMA": 3,
+	"ELECTRICAL": 4, "EXPLOSIVE": 5, "MELEE": 6
+}
+
+## Maps item-database weapon data onto the fields CombatSystem reads from a
+## participant's weapon dictionary (skill_required -> skill, etc.).
+func build_combat_weapon(item: Dictionary) -> Dictionary:
+	if item.is_empty():
+		return {}
+	var skill := str(item.get("skill_required", "small_guns"))
+	var magazine := int(item.get("magazine_capacity", 0))
+	return {
+		"damage_min": int(item.get("damage_min", 0)),
+		"damage_max": int(item.get("damage_max", 0)),
+		"damage_type": COMBAT_DAMAGE_TYPES.get(str(item.get("damage_type", "NORMAL")).to_upper(), 0),
+		"ap_cost": int(item.get("ap_cost", 1)),
+		"range": float(item.get("range", 1.0)),
+		"skill": skill,
+		"skill_required": skill,
+		"crit_chance": int(item.get("crit_chance_bonus", 0)),
+		"crit_multiplier": float(item.get("crit_multiplier", 1.0)),
+		"ammo_type": str(item.get("default_ammo", "")),
+		"caliber": "",
+		"ammo_count": magazine,
+		"current_ammo": magazine,
+		"magazine_capacity": magazine,
+		"reload_ap_cost": int(item.get("reload_ap_cost", 0)),
+		"burst_shots": int(item.get("burst_shots", 1)),
+		"burst_accuracy_penalty": int(item.get("burst_accuracy_penalty", 0)),
+		"weapon_class": str(item.get("weapon_class", "")),
+		"equipment_slot": str(item.get("equipment_slot", "weapon")),
+		"special_effects": item.get("special_effects", [])
+	}
 
 func get_character_sheet() -> Dictionary:
 	var cs = _get_character_system()

@@ -11,6 +11,34 @@ signal dialogue_requested(dialogue_id: String)
 @export var sprite_color: Color = Color(0.8, 0.4, 0.2, 1)
 # Character visual type (survivor, npc_friendly, hostile)
 @export var character_visual: String = "npc_friendly"
+## Seed-controlled appearance variety (issue #7). -1 derives the seed from the world position.
+@export var appearance_seed: int = -1
+
+## Subtle tint palette so NPCs read as different people with the same rig family.
+const APPEARANCE_TINTS: Array[Color] = [
+	Color(1.0, 1.0, 1.0),
+	Color(0.92, 0.88, 0.84),
+	Color(0.84, 0.90, 0.86),
+	Color(0.95, 0.86, 0.80),
+	Color(0.82, 0.86, 0.94),
+]
+
+var _appearance_tint: Color = Color(1, 1, 1)
+var _appearance_scale: float = 1.0
+var _appearance_seed_used: int = 0
+
+# --- Merchant / barter ---
+@export var is_merchant: bool = false
+@export var merchant_id: String = ""
+@export var merchant_name: String = ""
+@export var merchant_caps: int = 600
+@export var merchant_barter_skill: int = 60
+## Dialogue-script barter modifier (vanilla opcode 0x814E).
+@export var trade_barter_mod: int = 0
+## NPC reaction value translated with the vanilla >10/>-10 thresholds.
+@export var reaction_value: int = 0
+@export var merchant_stock: Array[String] = []
+@export var merchant_stock_amounts: Array[int] = []
 
 @onready var interaction_component = $Interactable
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -28,11 +56,15 @@ func _ready() -> void:
 	
 	# Set up character visuals
 	_setup_character_visual()
+	_apply_appearance()
 	
 	if interaction_component:
 		print("NPC: found interaction_component = ", interaction_component, " instance_id = ", interaction_component.get_instance_id())
 		interaction_component.interaction_radius = interaction_radius
-		interaction_component.interaction_name = "Talk to " + npc_name
+		if is_merchant:
+			interaction_component.interaction_name = "Trade with " + get_merchant_display_name()
+		else:
+			interaction_component.interaction_name = "Talk to " + npc_name
 		# Only connect if not already connected
 		var connected = interaction_component.is_connected("interaction_started", _on_interaction_started.bind())
 		print("NPC: is_connected check = ", connected)
@@ -54,9 +86,46 @@ func _init_npc() -> void:
 	_game_manager = get_node_or_null("/root/GameManager")
 	_event_bus = get_node_or_null("/root/EventBus")
 	print("NPC: _init_npc called, _game_manager = ", _game_manager, " _event_bus = ", _event_bus)
+	if is_merchant:
+		register_as_merchant()
+
+func get_merchant_display_name() -> String:
+	return merchant_name if merchant_name != "" else npc_name
+
+func register_as_merchant() -> bool:
+	## Registers this NPC in TradeSystem. Safe to call repeatedly.
+	if not is_merchant:
+		return false
+	var trade_system = get_node_or_null("/root/TradeSystem")
+	if trade_system == null:
+		return false
+	var id := merchant_id if merchant_id != "" else ("npc_" + name)
+	if trade_system.has_merchant(id):
+		return true
+	return trade_system.register_merchant(
+		id,
+		get_merchant_display_name(),
+		merchant_caps,
+		merchant_barter_skill,
+		merchant_stock,
+		merchant_stock_amounts
+	)
+
+func get_trade_id() -> String:
+	return merchant_id if merchant_id != "" else ("npc_" + name)
 
 func _on_interaction_started(interactor: Node) -> void:
-	print("NPC: _on_interaction_started CALLED! dialogue_id = ", dialogue_id)
+	print("NPC: _on_interaction_started CALLED! dialogue_id = ", dialogue_id, " is_merchant = ", is_merchant)
+	# Merchants open the barter UI first; they do not need a dialogue_id.
+	if is_merchant:
+		register_as_merchant()
+		var trade_system = get_node_or_null("/root/TradeSystem")
+		if trade_system and trade_system.has_merchant(get_trade_id()):
+			var eb_trade = _event_bus if _event_bus else get_node_or_null("/root/EventBus")
+			if eb_trade:
+				eb_trade.emit("trade_requested", [self])
+				_has_spoken = true
+				return
 	if dialogue_id != "":
 		print("NPC: _on_interaction_started, dialogue_id = ", dialogue_id)
 		if _event_bus:
@@ -83,6 +152,31 @@ func show_interaction_hint(show: bool) -> void:
 func get_dialogue_id() -> String:
 	## Override to provide dynamic dialogue based on quest state
 	return dialogue_id
+
+func get_appearance_seed() -> int:
+	return _appearance_seed_used
+
+func get_appearance_tint() -> Color:
+	return _appearance_tint
+
+func get_appearance_scale() -> float:
+	return _appearance_scale
+
+func _resolve_appearance_seed() -> int:
+	if appearance_seed >= 0:
+		return appearance_seed
+	return (int(position.x) * 73856093) ^ (int(position.y) * 19349663)
+
+func _apply_appearance() -> void:
+	## Deterministic per seed: same seed always gives the same look.
+	_appearance_seed_used = _resolve_appearance_seed()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _appearance_seed_used
+	_appearance_tint = APPEARANCE_TINTS[rng.randi_range(0, APPEARANCE_TINTS.size() - 1)]
+	_appearance_scale = rng.randf_range(0.94, 1.06)
+	if animated_sprite:
+		animated_sprite.modulate = _appearance_tint
+		animated_sprite.scale = Vector2(_appearance_scale, _appearance_scale)
 
 func _setup_character_visual() -> void:
 	# Load the SpriteFrames resource for the character type

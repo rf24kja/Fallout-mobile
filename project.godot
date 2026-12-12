@@ -12,20 +12,22 @@ project_name="Wasteland_RPG_Prototype"
 
 [application]
 
-config/name="Wasteland RPG Prototype"
+config/name="RADZONE"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icon.png"
-application/identifier="asia.go24.wastelandprototype"
+application/identifier="asia.go24.radzone"
 
 [autoload]
 
 EventBus="res://scripts/core/event_bus.gd"
+AudioManager="res://scripts/core/audio_manager.gd"
 GameManager="res://scripts/core/game_manager.gd"
 SaveSystem="res://scripts/core/save_system.gd"
 InteractionManager="res://scripts/systems/interaction.gd"
 ItemDatabase="res://scripts/systems/item_database.gd"
 Inventory="res://scripts/systems/inventory.gd"
+TradeSystem="res://scripts/systems/trade_system.gd"
 DialogueManager="res://scripts/systems/dialogue_manager.gd"
 CombatSystem="res://scripts/systems/combat_system.gd"
 CharacterSystem="res://scripts/systems/character_system.gd"

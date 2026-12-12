@@ -1,4 +1,4 @@
-# Fallout 2 Reborn Mobile — Project State (Mobile Project)
+# RADZONE — Project State (Mobile Project)
 
 ## Project Objective (CORRECTED 2026-11-09)
 
@@ -25,7 +25,7 @@ See root `C:\Code\REA_FALLOUT\PROJECT_STATE.md` for complete project state inclu
 | Debug APK | OK | `builds/fallout2_reborn_debug.apk` (37.1MB, rebuilt 2026-10-23) |
 | Release APK | OK (manual) | `Fallout2_Reborn_Mobile_Release_signed.apk` (124MB) verified with apksigner |
 | Package ID | OK | `com.example.wastelandrpgprototype` (Godot export preset: `asia.go24.wastelandprototype`) |
-| App Label | OK | "Wasteland RPG Prototype" |
+| App Label | OK | "RADZONE" |
 | Keystore (Debug) | OK | `keystore/debug.keystore` |
 | Keystore (Release) | OK | `keystore/release_jks.keystore` (JKS, alias=release) |
 
@@ -72,7 +72,7 @@ See root `C:\Code\REA_FALLOUT\PROJECT_STATE.md` for complete project state inclu
 ## Completed This Session (2026-11-09)
 
 ### GitHub Integration & Project Recovery ✅
-- Repository connected: https://github.com/rf24kja/Fallout-mobile
+- Repository connected: https://github.com/rf24kja/RADZONE
 - Initial publication: commit 16a893b (baseline)
 - Documentation suite: 6 files committed (4207592)
 - Git LFS migration: *.apk, *.so tracked (force push ea7cb64)
@@ -384,7 +384,7 @@ relative to the anchor and pushed the label outside the button. Now uses
 **Status:** draft art only. All RADZONE PNGs remain `staged_unapproved` /
 `published_draft_asset`; nothing is `production_approved`. Not Android-validated.
 
-**PR:** https://github.com/rf24kja/Fallout-mobile/pull/36 — `feature/inventory-radzone-icons` (head `a569163aa3a0fd9d596607ddb53aa2e1b3653ab1`, base `master`), 20 files, state OPEN.
+**PR:** https://github.com/rf24kja/RADZONE/pull/36 — `feature/inventory-radzone-icons` (head `a569163aa3a0fd9d596607ddb53aa2e1b3653ab1`, base `master`), 20 files, state OPEN.
 
 ---
 
@@ -403,6 +403,255 @@ relative to the anchor and pushed the label outside the button. Now uses
 - `scripts/tests/test_scene_parse_integrity.gd` — SCENES_CHECKED=19 MISMATCH=0, exit 0
 - Pre-existing unrelated defects (not in scope A-2): `quest_log.gd:36` calls `_select_quest()` which is not defined; `quest_log_entry.tscn` is missing; `combat_hud.gd:42` type mismatch RichTextLabel→Label.
 
-**PR:** https://github.com/rf24kja/Fallout-mobile/pull/38 — `fix/ui-anchor-presets` (head `c6afd2fd04c8ba43a108cb4b859b741871ac0cbd`, base `master`), 9 files, state OPEN.
+**PR:** https://github.com/rf24kja/RADZONE/pull/38 — `fix/ui-anchor-presets` (head `c6afd2fd04c8ba43a108cb4b859b741871ac0cbd`, base `master`), 9 files, state OPEN.
 
 *Last Updated: 2026-11-21 — RADZONE UI anchor materialization (branch `fix/ui-anchor-presets`, PR #38)*
+
+---
+
+## Release 1.0 Integration + APK (2026-11-24)
+
+**Branch:** `release/1.0-integration` (from master `5629508`, ff-merged `fix/ui-anchor-presets` at `93f2c81`). Pushed no-force. master untouched.
+
+**Real fixes (code, not tests):**
+- `character_system.gd:_recalculate_derived_stats()` HP formula `level`→`max(0,level-1)` (vanilla HP 75/197/57 now matches; was 80/205/63).
+- `combat_system.gd` `_check_stat`/`_apply_critical_effect` String/int comparisons type-guarded (GDScript 4.7 SCRIPT ERROR eliminated).
+- `character_system.gd` added symmetric `get_save_data()`.
+- `test_special_fidelity.gd` `.new()` on class + `_init_default_character()`.
+
+**Commits:** `d5370f6` (fidelity fixes), `092b1ce` (save/load round-trip test, 21 checks).
+
+**Verification:** 10 Godot tests + 4 Python tests ALL GREEN, SCRIPT_ERROR=0, FAIL=0. Boot test exit 0, 0 errors.
+
+**APK:** `builds/android/Fallout2_Reborn_Mobile_Release_1.0.apk` (185,468,775 B), SHA256 `61cca9564075d3cd00ffdc3c6e382804c305106a5530b3f8d814444680bb23ab`, apksigner v2+v3 verified, 4 ABIs, package `com.example.wastelandrpgprototype` v1.0.0. Signed via manual apksigner workaround (Godot 4.7.2 keystore bug). No device attached → runtime playthrough pending.
+
+**Full report:** `docs/RELEASE_1.0_INTEGRATION_REPORT.md`.
+
+**PRs NOT merged:** #36/#38 + Wave13 review (owner decision pending).
+
+**Status:** draft RADZONE art (staged_unapproved); mobile controls partial (no virtual joystick/safe-area); Android runtime not verified.
+
+*Last Updated: 2026-11-24 — Release 1.0 integration branch, fidelity fixes, signed APK*
+
+
+## Campaign Engine + Original Fallout 2 Data Importer (2026-11-24)
+
+**Goal (m01690)**: turn `release/1.0-integration` from a systems prototype into a complete mobile Fallout 2 RPG; work autonomously, no merge without owner, no force push.
+
+**Original data found (local GOG install only, never published)**: `C:\Code\REA_FALLOUT\Fallout2\` — `master.dat` (333,177,805 B), `critter.dat` (166,951,131 B), `patch000.dat`, `data/MAPS/` 81 `.SAV`, `data/SAVEGAME/SLOT01..18`, `data/proto/`. Decoded DAT directory format `[LE u32 len][name][flag][LE u32 uncomp][LE u32 comp][LE u32 ofs]`, flag==1 = zlib. Extracted to gitignored `.local/` (master 11855 files, critter 7120, patch000 487). `.local/` added to `.gitignore`.
+
+**Importer** (`tools/fallout2_import/`): `dat_reader.py`, `msg_parser.py`, `pro_parser.py`, `map_parser.py`, `import_all.py`, `README.md`. CLI `python tools/fallout2_import/import_all.py --source <dir> [--verify]` writes 7 JSON to gitignored `.local/generated/`. `VERIFY OK: items 492 / critters 483 / quests 113 / locations 80 / maps_index 171 / dialog_index 801`. Fixed two bugs: (1) main() passed install dir instead of extracted master → 0 items; (2) msg_parser regex left trailing `}`. **License**: no game text or absolute paths in committed source; all original content stays local-only.
+
+**Campaign engine** (`scripts/campaign/`, 9 files + `scenes/campaign/campaign_root.tscn`): defensive JSON adapter, location graph with bidirectional exits + world_state gates, headless-safe 2D location scene, quest/dialogue registration into QuestManager/DialogueManager, `travel_to` events + save/load. `test_campaign_engine.gd`: 53 checks PASS, synthetic fixtures, no licensed text.
+
+**Mobile controls** (`scripts/ui/mobile_controls.gd`, `scenes/ui/mobile_controls.tscn`): virtual joystick + 5 action buttons, safe-area insets, pinch zoom/pan; additive joystick branch in `scripts/entities/player.gd`; instanced in `test_map.tscn`. `test_mobile_controls.gd`: 54 checks PASS.
+
+**Bug fixes**: `scripts/quest_manager.gd` `_load_player_quests()` and `scripts/core/save_system.gd` `list_saves()` — Godot 4 `JSON.parse_string` returns Dictionary directly (was using Godot 3 `{error,result}` shape).
+
+**Verification (HEAD + working tree)**: 12 Godot tests all exit 0, 0 SCRIPT ERROR, 0 FAIL; 9 Python unittest OK; combat_damage/item_database ALL PASSED; importer VERIFY OK; boot exit 0 with 0 errors.
+
+**Status**: NOT a complete Fallout 2 campaign yet — campaign engine + data layer built but not wired into the main playable loop; real 19-step playthrough and Android runtime not done; APK still the Release 1.0 build (no rebuild with new code). PR #39 open, not merged.
+
+*Last Updated: 2026-11-24 — campaign engine + original data importer + mobile joystick*
+
+## Playable Campaign Scene + On-Device QA (2026-11-24)
+
+**Blocker root cause**: `scenes/campaign/campaign_root.tscn` had only 3 empty Nodes — no visuals, Player or camera. `location_scene.gd` could build a 2D scene but was never instantiated; `world_map._current_id` was never set. Real Android test: Start Game → uniform gray screen.
+
+**Fix (commit `dd16b2a`)**: `campaign_root.gd` now selects initial location `arroyo`, calls `world_map.travel_to()`, instantiates `LocationScene` (Ground/Boundary/PlayerSpawn/NPC+exit markers), creates a real `Player` (CharacterBody2D + CollisionShape2D + Camera2D + CharacterVisual with 8 typed sprite children), wires mobile-control signals and `exit_interacted → travel_to`. `location_scene.gd`: added `get_player_spawn()`/`get_map_size()`, changed `_clear_built_children()` to immediate `free()` so rebuilt nodes keep canonical names. New `scripts/tests/test_campaign_playable_scene.gd`: 14/14 PASS, 0 SCRIPT ERROR.
+
+**Bugs fixed during QA**: (1) `Camera2D.current` is not assignable in Godot 4.7 — use `make_current()`/`is_current()`; (2) `@onready` sprite type mismatch (ShadowSprite must be `Sprite2D`, others `AnimatedSprite2D`); (3) deferred `queue_free()` caused same-named rebuilds to be auto-renamed.
+
+**Verification**: all 13 Godot tests exit 0, 0 SCRIPT ERROR, 0 FAIL. Desktop non-headless viewport capture (`artifacts/qa/campaign_playable_desktop.png`, 1280x720) visually confirms rendered scene: exit labels `ardead`/`artemple`, joystick base, 5 mobile buttons — 90 distinct colors, not a blank screen.
+
+**Android status**: x86_64 debug APK rebuilt and re-signed (`playtest_v2_final.apk`, cert SHA-256 `3208ad898e6ee99f8979181a40ecb29f4e2885e1b9a36a003491fcfaac404794`). On-device `logcat` confirms `CampaignRoot: location='arroyo' rendered children=9`, Player created, InteractionManager found player, full node tree built, **0 SCRIPT ERROR** — game logic runs on Android. However `screencap` is uniform gray because the emulator's SwiftShader GLES3 cannot link Godot shaders (`Fragment shader active uniforms exceed GL_MAX_FRAGMENT_UNIFORM_VECTORS (261)`) — this also affected the main menu from first launch, so it is an emulator GPU limitation, NOT a game defect. Retrying with host GPU backend (`-gpu host`).
+
+**Data on Android**: licensed JSON pushed to `user://fallout2_data/` via `adb push` + `run-as cp` (7 files); campaign loader reports `available=true quests=113`. Data stays local-only, never in the repo/APK.
+
+**Status**: game logic playable & verified headless + desktop render; Android visual verification pending GPU backend fix. PR #39 open at `dd16b2a`, not merged.
+
+## Full Playthrough + Release APK Rebuild (2026-11-24)
+
+**19-step playthrough** (`scripts/tests/test_full_playthrough.gd`): 19 steps, 0 FAIL, 0 SCRIPT ERROR, exit 0. Covers launch → new_game → starting location (arroyo, 80 locations) → movement → NPC interaction → dialogue (state 3→1) → quest accept/complete → combat (foe killed) → XP (300/300) → level up (2/2) → inventory (`power_cell`) → travel to real neighbour `ardead` → save (slot 8) → restart → load → world restore. 2 documented SKIPs: character creation (no scene/API — default character created by autoloads) and trade/barter (no vendor system/API). No gameplay was faked.
+
+**Production bug fixed** (`player.gd`): after JSON save/load roundtrip `player_data.position` became a String, causing `SCRIPT ERROR: Error setting property 'global_position' with value of type String` when the campaign scene was recreated. Added `_coerce_position()` (Vector2/Vector2i/Array/Dict/"(x, y)" → Vector2) and `_is_zero_position()`.
+
+**Commit** `0dd3c45` (3 files, +381/−3): test_full_playthrough.gd + player.gd hardening + `artifacts/qa/campaign_playable_android.png`; pushed to `release/1.0-integration`; local HEAD = remote SHA.
+
+**Release APK rebuilt** after these fixes: `builds/android/Fallout2_Reborn_Mobile_Release_1.0.apk`, 185,570,034 B, SHA256 `ec8d10c9b8ac7a9cef7c27341a0b275dd2d4c36dd8af7a0399af499a4c437f8b` (replaces `61cca956...`), zipalign + manual apksigner v2+v3, cert `ddf58ce4...9b914aaabf`, `apksigner verify` OK. On-device boot (emulator x86_64, -gpu host): Godot 4.7.2, Vulkan/Intel Arc, 88 items, MainMenu ready, **0 SCRIPT ERROR / 0 crash**. ADB screencap remains black on the release APK (emulator GPU/compositor capture limitation); same code visually confirmed via the debug APK and desktop viewport capture. Licensed campaign JSON pushed device-locally only (gitignored, never in repo/APK).
+
+**Open**: final report + docs sync, PR #39 head update. PR #39/#36/#38/Wave13 NOT merged without owner.
+
+*Last Updated: 2026-11-24 — full playthrough + Release APK rebuild*
+
+## Character Creation Implemented (2026-11-25, m01691)
+
+- Commit `9897e08` `feat(character): implement full new-game character creation with vanilla formulas` on `release/1.0-integration` (9 files, +1574/−52). NOT pushed yet.
+- Main Menu → New Game now opens `scenes/ui/character_creation_ui.tscn`; confirm applies config through `GameManager.apply_character_config()` → `CharacterSystem.apply_created_character()` → campaign. Back/edit available before start.
+- SPECIAL keys remain original-IP (`might`/`awareness`/`vigor`/`presence`/`intellect`/`dexterity`/`fortune`): 5 base + 5 points, 1..10, max 2 optional traits, exactly 3 tag skills. Skills use verified `default + stat_modifier*(stat1+stat2) + invested` (+tag invested +20), trait modifiers, clamp 0..300. Derived stats use verified `stat.cc:567-577` formulas; new game resets Inventory items/equipment/caps.
+- Verified locally with Godot 4.7.2: `scripts/tests/test_character_creation.gd` Passed 12 / Failed 0 (incl. `inventory_reset_on_new_game`), `scripts/tests/test_full_playthrough.gd` STEPS=19 FAILURES=0 (step 3 now PASS, step 14 still SKIP), `tests/test_special_fidelity.gd` Passed 72 / Failed 0; all exit 0, no SCRIPT ERROR.
+- One documented blocker: exact age-related SPECIAL modifiers could not be confirmed from available sources (`pc.cc` 404; `character_editor.cc` stores age descriptively). Age is stored/displayed but does not alter stats; no coefficients invented.
+- Trade/barter implementation is IN PROGRESS (Phase 2); APK not rebuilt yet.
+
+*Last Updated: 2026-11-25 — character creation implemented and verified*
+
+## Character Creation + Barter — Final State (2026-11-25, m01691)
+
+- Local commits on `release/1.0-integration`: `9897e08` (character creation), `1105993` (docs), `64830b4` (`feat(trade): implement full barter with merchants and vanilla pricing`, 11 files, +1614/−5, 4 new files), plus the UI-anchor fix commit recorded in `docs/DEVELOPMENT_HISTORY.md`.
+- Trade: `TradeSystem` autoload, `EventBus.trade_requested/trade_closed`, `scenes/ui/trade_ui.tscn` + `scripts/ui/trade_ui.gd`, merchant NPCs in `scenes/world/test_map.tscn` (original `TestNPC` preserved; separate `MerchantNPC` with id `test_trader`). Buy price uses the verified vanilla `_barter_compute_value()` formula (`(160+npcBarter)/(160+playerBarter)*2*rawCost`, reaction mod, Master Trader −25, clamp ≥0.01, `int()` truncation); sell price is raw `item.value*amount`. Both sides are atomic with rollback; caps are synchronised between `Inventory.caps` and `GameManager.player_data["caps"]`; merchant stock/caps persist in the `merchants` save key.
+- Verification (Godot 4.7.2 console, fresh supervisor runs): `scripts/tests/test_trade.gd` 15/15 PASS; `scripts/tests/test_character_creation.gd` 12/12 PASS; `scripts/tests/test_full_playthrough.gd` STEPS=19 FAILURES=0 (`STEP 3 character_creation: PASS`, `STEP 14 trade: PASS buy=ok price=202 sell=ok price=40 caps=488`); `scripts/tests/test_ui_layout_integrity.gd` CHECKS=80 FAILURES=0; `tests/test_special_fidelity.gd` 72/72 PASS. Python: `scripts/test_item_database.py` and `scripts/test_combat_damage.py` ALL TESTS PASSED; pytest 9 passed / 8 warnings (Pillow deprecation only). Zero assertion failures; remaining engine warnings are pre-existing non-fatal RID/resource-in-use notices.
+- New signed APK (rebuilt AFTER the UI-anchor fix): `builds/android/Fallout2_Reborn_Mobile_Release_Final.apk`, 185,661,660 bytes, SHA256 `9E7ECF6C3922874C33595A61CA54FCFE021A227CF762DF941BADD9A272AE0D65`, `apksigner verify` OK (v2+v3, v1/v3.1/v4 false), cert SHA-256 `ddf58ce43722e01fce71483867761b4d7975870831a4de9f7052159b914aaabf`; badging package `com.example.wastelandrpgprototype`, versionName 1.0.0, versionCode 1, minSdk 24, targetSdk 36, ABIs arm64-v8a/armeabi-v7a/x86/x86_64. An earlier build `Fallout2_Reborn_Mobile_Release_CharCreation_Barter.apk` (SHA `F5C5DE...C363`) predates the UI fix and is retained only as history.
+- Device: final APK installed on `emulator-5554` (`Success`) and launched via `com.example.wastelandrpgprototype/com.godot.game.GodotAppLauncher`, `pidof` 2605, no SCRIPT ERROR/FATAL in logcat. ADB screencap of the running app remains uniformly black (1920x1080, mean/stddev 0, 1 color) — Android VISUAL verification NOT achieved and is not claimed from desktop shots. Desktop rendering of both new screens with verified non-zero trade panes was captured separately in gitignored `.local/qa_character.png` / `.local/qa_trade.png` (trade image 1397 colors, stddev 22.326); this is desktop-only evidence.
+- Known blocker unchanged: exact age-related SPECIAL modifiers still unconfirmed (missing licensed age module); age stored/displayed, no invented coefficients.
+- PR #39 remains OPEN and must not be merged without owner approval. No merge of PR #36/#38/Wave13. Untracked user files `commit_msg.txt`, `fix_combat.py`, `fix_combat2.py` preserved and never committed.
+
+*Last Updated: 2026-11-25 — character creation + barter implemented, tested, APK rebuilt; PR #39 open*
+
+## Fallout 2 Fidelity Corrections (m01692, 2026-11-28)
+
+- Audit source: full fallout2-ce tree; all fixes are source-verified. No invented coefficients. Both parallel executors hit `Free usage limit reached...`; the primary agent completed the remaining edits and QA directly.
+- Character rules: all 16 vanilla traits now selectable. Source-verified effects: One Handed ToHit -40/+20, Jinxed 50% miss->critical failure, Chem Reliant/Resistant addiction/duration, Good Natured, Skilled/Gifted, Small Frame base Might, Kamikaze base AC, Fast Shot AP/aimed. Bloody Mess is visual-only (`actions.cc:208-235`); Sex Appeal is a flag only because its mechanical effect could not be located (enum only in `trait_defs.h:24`).
+- Derived stats are computed by one shared `CharacterCreationRules.derive_stats()` used by creation, CharacterSystem and GameManager. Corrected HP/level `2+EN/2`, HP base `15+ST+2*EN`, AC=AG, healing `max(1,EN/3)`, crit=LK, carry `25+25*ST` (Small Frame -10*BASE ST), melee `max(1,ST-5)`, skill cap 300. SP/level is `5+2*effective INT+Educated*2+Skilled*5-Gifted*5` (0..99) instead of the old wrong `5+INT/2`.
+- Perks: progression 3 (+1 Skilled), 37-rank cap; Master Trader added with level 12 / Barter 75 / INT 7 and skill requirement checked. `tests/test_special_fidelity.gd` 81/81 PASS; `scripts/tests/test_character_creation.gd` 13/13 PASS.
+- Barter: reaction modifier split from dialogue `barter_mod` using vanilla thresholds (>10 -15, >-10 0, else +25); party-best Barter includes the player (index 0) plus active visible companions (`party_member.cc:1182`); non-vanilla `max(1, barter)` removed; NPC exports `trade_barter_mod`/`reaction_value`, trade UI applies them, and real `set_barter_mod` caller exists via DialogueConsequence and dialogue action. Save wrapper persists both modifiers and remains backward compatible. `scripts/tests/test_trade.gd` 19/19 PASS.
+- Full regression: all 16 Godot scripts EXIT=0, zero assertion failures (pre-existing 6 non-fatal engine notices only); playthrough STEPS=19 FAILURES=0; save/load CHECKS=21; campaign CHECKS=53; UI 67/82 checks; Python 2 ALL TESTS PASSED + pytest 9 passed (8 Pillow warnings).
+- Docs updated: `docs/FALLOUT2_FIDELITY_MATRIX.md`, `docs/NEXT_ACTIONS.md`, `docs/DEVELOPMENT_HISTORY.md`, `docs/RELEASE_1.0_INTEGRATION_REPORT.md`, `PROJECT_STATE.md`. QA logs: `C:\Users\rf24k\AppData\Local\Temp\opencode\M01692_TASK_A_QA.txt` and `M01692_TASK_B_QA.txt`.
+- Unresolved blockers: exact age modifiers (licensed age module absent), Sex Appeal mechanical effect, full Fallout 2 critical/called-shot tables. Android APK was NOT rebuilt for m01692; the existing signed APK still reflects m01691 only.
+- PR #39 stays OPEN and is not merged. Untracked user files `commit_msg.txt`, `fix_combat.py`, `fix_combat2.py` preserved.
+
+## m01693 — Vanilla fidelity closure + Android rebuild (2026-12-10)
+
+Продолжение ветки `release/1.0-integration` после m01692 (HEAD инспекции `d27a21b`).
+
+- **Age 16–35**: `MIN_AGE=16`, `MAX_AGE=35` (`character_creation.gd`), строгая валидация создания; clamp старых сейвов при загрузке в GameManager и CharacterSystem. Age→SPECIAL модификаторов нет в источниках — не изобретены (BLOCKED).
+- **Finesse**: +10 crit chance (было) + `dr += 30` только для атакующего-игрока и только в не-bypass ветке (`combat_system.gd` `_attacker_has_finesse`, DAM_BYPASS → DT/DR 20% без Finesse; combat.cc:4530-4542, ammo DR после Finesse :4579).
+- **Jinxed**: player-scoped (`_player_has_jinxed`, combat.cc:3856-3862): промах ЛЮБОГО атакующего с 50% апгрейдится в CRITICAL_FAILURE, если выбрал игрок; собственный jinxed NPC не срабатывает.
+- **Critical tables**: `data/critical_hits.json` регенерирован из combat.cc — 19 kill types × 9 локаций × 6 эффектов, player table, `critical_failure_table` 7×5 (`_apply_critical_failure`). Called shots: ванильные acc_mod (HEAD −40 … EYES −60), dmg_mult 1.0; legacy non-crit body-part эффекты помечены в коде как НЕ ванильные.
+- **Chems**: реальная система в Inventory (`use_chem`/`advance_chem_time`): Chem Resistant длительность ×0.5, шанс зависимости Reliant ×2 / Resistant ÷2 (int), withdrawal 10080 → Reliant 5040; withdrawal стартует по истечении эффекта; save/load `active_chems`/`chem_addictions`. Новый `test_chems.gd` 10/10.
+- **Sex Appeal**: числовых модификаторов нет ни в C++ (только enum trait_defs.h:24), ни в 1443 локальных .int — статус BLOCKED, коэффициент не изобретён.
+- **Bloody Mess**: только флаг `bloody_mess_visual`; альтернативной death-анимации в проекте нет — PARTIAL, не выдаётся за готовое.
+- **UI QA**: тест усилен до инстанцирования сцен: `CHECKS=1085 PASS=1068 FAIL=0 SKIP=17` (SKIP: 15 вложенных %Name + 2 safe-area headless). Найденные и исправленные дефекты: CoverSystem Node→Node2D в combat.tscn; called_shot_panel Button→BaseButton; combat_hud Label→RichTextLabel; quest_log пути MainContainer/ScrollContainer2, Button.alignment, RichTextLabel для bbcode.
+- **Регрессия**: 17 Godot-скриптов EXIT=0 без assertion failures (special 81, creation 17, trade 19, chems 10, critical 29, ap 36, dtdr 42, playthrough 19/19, save/load 21, campaign 53, UI 1085); Python: item DB + combat damage ALL TESTS PASSED, pytest 9 passed. Остаточные engine-notices (resources still in use) — не падения.
+- **APK**: `builds/android/Fallout2_Reborn_Mobile_Release_m01693.apk`, 185,727,363 B, SHA256 `14CB07AF9D2D9F88EC82C30E977A341E33E92E438E560FD3ED1A7046078E9403`, apksigner v2+v3, cert SHA-256 `ddf58ce43722e01fce71483867761b4d7975870831a4de9f7052159b914aaabf`, package `com.example.wastelandrpgprototype` 1.0.0/1, ABI arm64-v8a/armeabi-v7a/x86/x86_64. Устройство: см. Android QA в отчёте m01693 (install/launch/logcat; визуальная проверка честно фиксируется отдельно).
+
+
+## m01694 — Mobile UI closure + Android rebuild (2026-12-12)
+
+Продолжение ветки `release/1.0-integration` после m01693 (HEAD `3fd3fcf`).
+
+- **Pause menu**: `scripts/ui/pause_menu.gd` + `scenes/ui/pause_menu.tscn` (CanvasLayer, PROCESS_MODE_ALWAYS, слой 50): Продолжить / Сохранить / Журнал заданий / Настройки / Главное меню; сохранение через `EventBus.save_requested(0)`; возврат восстанавливает предыдущее состояние GameManager.
+- **Options**: `scripts/ui/options_menu.gd` + сцена: громкость −40..0 дБ и переключатель touch-управления; настройки сохраняются в `user://settings.cfg` (`scripts/core/game_settings.gd`); доступны из главного меню и из паузы.
+- **Map overlay**: `scripts/ui/map_overlay.gd` + сцена: список локаций из CampaignLoader только для чтения, без fast travel.
+- **Quest log** теперь доступен из паузы (сцена `scenes/ui/quest_log.tscn` инстанцируется из `pause_menu.gd`).
+- **Android back / ui_cancel** открывает паузу вместо выхода из приложения (`scripts/entities/player.gd`, `_unhandled_input`).
+- **CombatUI**: GameManager инстанцирует реальную сцену `res://scenes/ui/combat_ui.tscn` на время боя и скрывает вне боя; исправлена runtime-ошибка `Nonexistent function 'hide_combat' in base 'bool'`.
+- **Удалён debug-мусор** из `scripts/ui/main_menu.gd` (запись `user://mainmenu_debug.txt`, печать каждого касания).
+- **Тесты**: новый `scripts/tests/test_pause_options.gd` 71 проверка ALL PASS; UI layout `CHECKS=1167 PASS=1150 FAIL=0 SKIP=17`; mobile controls 54 проверки; playthrough 19/19; 18 Godot-скриптов `OVERALL_SCRIPT_FAILURES=0`; Python item DB/combat damage ALL TESTS PASSED; pytest 9 passed.
+- **APK**: `builds/android/Fallout2_Reborn_Mobile_Release_m01694.apk`, 185 765 727 B, SHA256 `88791D252EF52B3B7D1085F353818DEC72DA52AE425B018ED9D5B827FFC36038`, apksigner v2+v3, cert SHA-256 `ddf58ce43722e01fce71483867761b4d7975870831a4de9f7052159b914aaabf`, package `com.example.wastelandrpgprototype` 1.0.0/1, ABI arm64-v8a/armeabi-v7a/x86/x86_64.
+- **Android QA**: установка/запуск/logcat на `emulator-5554` подтверждены, без SCRIPT ERROR. Визуальная проверка НЕ подтверждена: Vulkan Mobile на llvmpipe падает с `Couldn't present to Vulkan queue (VkResult error 5)`; QA-сборка с GL Compatibility (временный `renderer/rendering_method.mobile="gl_compatibility"`, затем откат) даёт только серый clear color из-за `SceneShaderGLES3/CanvasShaderGLES3: Program linking failed` в GLES-трансляторе эмулятора. Ни один скриншот не выдан за визуальный PASS.
+
+
+## m01695 — Упаковка данных кампании в APK + 16 Traits в UI (2026-12-12)
+
+Продолжение ветки `release/1.0-integration` после m01694 (HEAD `c9f5bd5`).
+
+- **16 Traits в UI**: `scripts/ui/character_creation_ui.gd` `TRAIT_ORDER` содержал только 10 черт; добавлены `one_handed`, `jinxed`, `chem_reliant`, `chem_resistant`, `bloody_mess`, `sex_appeal` (теперь все 16, как в `TRAIT_DEFS`).
+- **Данные кампании в APK (локально)**: 7 JSON из `.local/generated` скопированы в gitignored `licensed_data/generated/`; `export_presets.cfg` Android Release получил `include_filter="licensed_data/generated/*.json"`; `scripts/campaign/campaign_loader.gd` теперь перебирает `res://.local/generated/` → `res://licensed_data/generated/` → `user://fallout2_data/`; `.gitignore` дополнен `licensed_data/`. Лицензионные данные в git не попадают; APK, содержащий их, нельзя публиковать.
+- **Проверка загрузчика на desktop**: probe показал одинаковый summary для `.local` и `licensed_data`: items 492, critters 483, quests 113, locations 80, maps 171, dialogues 801, errors 0.
+- **APK**: `builds/android/Fallout2_Reborn_Mobile_Release_m01695.apk`, 185 823 860 B, SHA256 `2A48F45B9ED1079FDE78D61870C94EF04AC70EEDB5578D7E8218F861AAE0FC81`, apksigner v2+v3, cert SHA-256 `ddf58ce43722e01fce71483867761b4d7975870831a4de9f7052159b914aaabf`, package `com.example.wastelandrpgprototype` 1.0.0/1, ABI arm64-v8a/armeabi-v7a/x86/x86_64; внутри zip 7 записей `assets/licensed_data/generated/*.json`.
+- **Android QA**: APK установлен (`adb install -r` Success) и запускается на `emulator-5554`; logcat: Godot 4.7.2, ItemDatabase 88 items, CombatSystem 19 kill types, DialogueManager connected, без SCRIPT ERROR. Интерактивная/визуальная проверка НЕ подтверждена: на llvmpipe повторяется `ERROR: Couldn't present to Vulkan queue (VkResult error 5)`, приложение замирает (подряд идущие скриншоты идентичны, capture чёрный).
+- **Регрессия**: 18 Godot-скриптов `OVERALL_SCRIPT_FAILURES=0`; Python item DB/combat damage ALL TESTS PASSED; pytest 9 passed.
+
+
+## m01695a — Android package name fix (2026-12-12)
+
+- `export_presets.cfg`: Godot-3 ключ `android/package` заменён на Godot-4 `package/unique_name="asia.go24.wastelandprototype"` + `package/name="RADZONE"` во всех 3 пресетах; APK теперь действительно `asia.go24.wastelandprototype` (раньше Godot 4 игнорировал ключ и собирал `com.example.wastelandrpgprototype`).
+- APK: `builds/android/Fallout2_Reborn_Mobile_Release_AndroidPackageFix.apk`, 185 819 607 B, SHA256 `113C01F285C8B6E1EBC3FD5CBDB4F0A86FB1A95242B9CAB18B1AFADBD6B84EED`, apksigner v2+v3, cert SHA-256 `ddf58ce43722e01fce71483867761b4d7975870831a4de9f7052159b914aaabf`, package `asia.go24.wastelandprototype` 1.0.0/1, minSdk 24/targetSdk 36, ABI arm64-v8a/armeabi-v7a/x86/x86_64; внутри 7 записей `assets/licensed_data/generated/*.json` (только личное использование, не распространять).
+- Android QA: новый package установлен на `emulator-5554`, запуск без SCRIPT ERROR; кадр по-прежнему не представляется (`Couldn't present to Vulkan queue (VkResult error 5)` на Vulkan/llvmpipe и SwiftShader) → интерактивный/визуальный QA НЕ подтверждён. Установленный на устройстве APK выкачан и проверен: 7 записей licensed_data.
+- Урок: после `git restore -- .godot/` экспорт теряет packaged-данные из-за устаревшего кэша — перед пересборкой нужен `godot --headless --path . --import`.
+- Регрессия после правки: playthrough 19/19, creation 17, trade 19, UI layout 1242 проверки, save/load 21, campaign PASS, special fidelity 81/81.
+
+
+## m01695b — сгенерированные SFX и иконки приложения (2026-12-12)
+
+- Сгенерированы WAV-SFX процедурным синтезом (собственный код, не лицензионные данные): `assets/audio/sfx/ui_click.wav`, `ui_confirm.wav`, `gunshot.wav`, `pickup.wav` (+ `.import`).
+- `scripts/core/audio_manager.gd` (autoload `AudioManager`): пул из 8 `AudioStreamPlayer`, автоподключение клика ко всем `BaseButton` через `node_added`, API `play(name)` / `has_sound(name)`; выстрел в `combat_system.gd` (`_perform_attack`, `_perform_called_shot` через `/root/AudioManager`).
+- Сгенерированы отсутствовавшие иконки, на которые уже ссылались пресеты: `icon.png` (512×512), `icon_foreground.png` (432×432), `icon_background.png` (432×432) — процедурный радиационный трилистник.
+- Новый тест `scripts/tests/test_audio_manager.gd`: 16/16 PASS.
+- Регрессия: playthrough 19/19, creation 17, trade 19, UI layout 1242 проверки, save/load 21, campaign PASS, special fidelity 81/81.
+- Финальный APK m01695b: `builds/android/Fallout2_Reborn_Mobile_Release_m01695b.apk`, 186 066 559 B, SHA256 `438CF68A1E4DE4FB1C5597D72BA4199F0C2D4D74925931F257F34895EC373CB1`, package `asia.go24.wastelandprototype` 1.0.0/1, v2+v3, 7 записей licensed_data, 8 аудио-записей; НЕ распространять (лицензионные данные).
+
+
+## m01696 — ребрендинг RADZONE (2026-12-12)
+
+- Игра переименована в RADZONE: `project.godot` `config/name="RADZONE"`, `application/identifier="asia.go24.radzone"`, Android-пресеты `package/unique_name="asia.go24.radzone"`, `package/name="RADZONE"`.
+- GitHub-репозиторий переименован в `rf24kja/RADZONE`.
+- Лицензионные данные Fallout 2 исключены из Android-сборки: `exclude_filter` содержит `licensed_data/**`; APK RADZONE не содержит чужих данных. Игра читает их только из `user://fallout2_data/` (импорт пользователем из своей копии игры).
+- Оригинальные звуки/данные Fallout 2 не входят в распространяемую сборку; ACM-декодер — инструмент для локального использования владельцем копии.
+
+
+## m01695c — RADZONE: ребрендинг, чистая сборка и оригинальные звуки (2026-12-12)
+
+- Игра и репозиторий переименованы в RADZONE: `config/name="RADZONE"`, `application/identifier="asia.go24.radzone"`, пресеты `package/unique_name="asia.go24.radzone"`, `package/name="RADZONE"`; GitHub `rf24kja/RADZONE`, PR #39 сохранён.
+- Лицензионные данные Fallout 2 не входят в сборку: `licensed_data/**` в `exclude_filter` всех трёх пресетов, локальный `licensed_data/.gdignore`, `include_filter=""`. Проверено: в RADZONE APK 0 записей licensed_data.
+- RADZONE APK: `builds/android/RADZONE_Release_1.0.apk`, 186 012 679 B, SHA256 `0F84C02DEF23FE2C1022B14709B21AFCACBA6D7E94406588ED9D7FC3A37E954E`, package `asia.go24.radzone`, label RADZONE, v2+v3, 4 ABI.
+- Оригинальные звуки Fallout 2 подключаются локально: `scripts/tools/acm_to_wav.py` конвертирует `.ACM` → WAV (1361/1361), `AudioManager` ищет ICSXXXX1/IACCUXX1/PISTOL/IPICKUP1 в `licensed_data/generated/sound/SFX/` или `user://fallout2_data/sound/SFX/` с фолбэком на сгенерированные SFX.
+- Регрессия: playthrough 19/19, creation 17, trade 19, UI layout 1242, save/load 21, campaign PASS, audio 16/16, special fidelity 81/81.
+
+
+## Issue #7 — видимое оружие и броня на персонаже (2026-12-12)
+
+- `scripts/entities/character_visual.gd`: маппинг `ARMOR_VISUALS` (item_id → {tier, anim}) для 13 надетых предметов, `DIR_FRAMES` (порядок кадров armor-атласа S,SW,W,NW,N,NE,E,SE), `WEAPON_SPRITE_PATHS` на все 25 оружий, `WEAPON_HAND_OFFSETS` (первое приближение), `set_armor_item()`, `_sync_armor_frame()`, `_sync_weapon_animation()`, `_apply_weapon_anchor()`; helmet-слой очищается (helmet-арта нет); `set_direction()` синхронизирует броню, оружие и якорь.
+- `scripts/entities/player.gd`: `/root/Inventory` сигналы `item_equipped`/`item_unequipped` подключены к `_on_equipment_changed` (ранее dead code).
+- Исправлен скрытый дефект: weapon/armor `.tres` были в legacy-формате словаря `animations = {...}`; Godot 4.7 молча игнорирует его → `SpriteFrames.get_animation_names()` пуст, оружие/броня никогда не анимировались. Инструмент `scripts/tools/fix_weapon_sprite_frames.gd` пересобрал 25 оружий (8 анимаций), 4 armor tier (3/2/2/2) и production_pistol_rev2; остался битым только неиспользуемый production_pistol_candidate (битый путь атласа).
+- Удалён `assets/weapons/production_pistol_candidate_rev2/.gdignore` (арт стал доступен проекту).
+- Новый тест `tests/test_character_visual.gd`: 121/121 PASS (25 оружий × 8 направлений, unarmed, armor mapping, кадры направлений, helmet, якоря, z-order).
+- Полная регрессия: 17 Godot-скриптов EXIT=0, playthrough 19/19, UI layout 1242, save/load 21, campaign PASS, special fidelity 81/81; Python: ALL TESTS PASSED ×2, pytest 9 passed.
+- Не завершено по acceptance criteria issue #7: NPC/companion визуалы, distinct adult/elder/child rigs, реальные Android-скриншоты (эмулятор не даёт кадр: Vulkan present error 5).
+
+
+## Issue #7 — разнообразие NPC (2026-12-12)
+
+- `scripts/entities/npc.gd`: `appearance_seed` (-1 = от позиции в мире), палитра `APPEARANCE_TINTS` (5 оттенков), масштаб 0.94-1.06, геттеры `get_appearance_seed/tint/scale`; детерминированно: один seed → один облик.
+- Новый тест `tests/test_npc_visual_variety.gd`: 37/37 PASS (10 NPC → ≥3 оттенка и ≥8 сигнатур, детерминизм по seed и по позиции).
+- Осталось по issue #7: отдельные rig-семейства (elder/child) требуют нового арта; Android-скриншоты заблокированы (Vulkan present error 5).
+
+
+## m01695d — пиксельная проверка якорей оружия (2026-12-12)
+
+- Временный offscreen-захват CharacterVisual (640×480, 48 PNG) для 3 оружий × 8 направлений (bare/armed).
+- Измерения: bbox персонажа ≈ (292,270)-(348,332); bbox оружия всегда пересекается с bbox персонажа; центры пистолета и ножа в пределах ~20 px от центра тела; для E/W оружие зеркалится согласованно; винтовка выходит за тело (ожидаемо для длинного ствола).
+- `WEAPON_HAND_OFFSETS` остаются первым приближением: ручная (Android) визуальная проверка невозможна (Vulkan present error 5), точная сверка с кистью требует арта кисти.
+
+
+## m01695e — радиационная система (2026-12-12)
+
+- Новый `scripts/systems/radiation_system.gd` (`RadiationSystem`): пороги уровней (99/199/399/599/999), таблица штрафов на 8 эффектов (STR/PER/EN/CH/INT/AG/HP/Healing), END-модификаторы {2,0,−2,−4,−6,−8}, бросок `statRoll` 1..10, повышение уровня при провале — по `fallout2-ce src/critter.cc:507-522,566-612` и `stat.cc:708-722`.
+- `scripts/systems/character_system.gd`: `add_radiation()`, `heal_radiation()` (clamp ≥ 0), `get_radiation_level()`, `get_radiation_penalties()`, `is_radiation_fatal()`; штрафы применяются к эффективным SPECIAL только для расчёта навыков и производных (базовый SPECIAL не меняется), HP и healing берутся из необлучённых статов с явным штрафом (без двойного учёта).
+- `scripts/ui/inventory_ui.gd`: stub `reduce_rad` подключён к `CharacterSystem.heal_radiation(amount)`.
+- Новый тест `tests/test_radiation.gd`: 44 проверки, `RESULT: ALL PASS`.
+- Регрессия: 11 Godot-скриптов ALL PASS (playthrough 19/19, creation 17, trade 19, UI layout 1242, save/load 21, campaign PASS, audio 16, special fidelity 81, character_visual 121, npc variety 37, radiation 44); Python: ALL TESTS PASSED.
+- Известное поведение: carry weight считается от базового Strength (правило Small Frame) и радиацией не меняется.
+
+
+## Death flow (2026-12-12)
+
+- `GameManager`: сигнал `player_died`, методы `check_player_death()`, `apply_player_damage(amount)`, `is_player_dead()`, `load_last_save()`, `_clear_death_state()`; смерть при `hp <= 0` или фатальной радиации (`critter.cc:598-612`); загрузка сохранения сбрасывает состояние смерти.
+- `DeathScreen` (`scripts/ui/death_screen.gd`, кодовая CanvasLayer, `PROCESS_MODE_ALWAYS`): «YOU HAVE DIED», кнопки Load Last Save / Main Menu; дерево ставится на паузу.
+- `CharacterSystem`: новый сигнал `radiation_changed(rads)` → `GameManager` проверяет смерть.
+- `tests/test_player_death.gd`: 18/18 PASS; регрессия 12 Godot-скриптов ALL PASS; Python green.
+- `.godot/` игнорируется git: после `git restore -- .godot/` обязателен `godot --headless --path . --import` (пересборка global class cache), иначе `class_name` вроде `RadiationSystem` не разрешается.
+
+
+## Player as combatant (2026-12-12)
+
+- `GameManager.start_combat()` теперь всегда включает игрока: если в списке нет combatant с team "player", добавляется `build_player_combatant()` (id "player", hp/ap из `player_data`, stats из `effective_special`, skills, traits, экипированное оружие/броня из Inventory).
+- `CombatSystem._sync_player_target_hp(target)`: урон по игроку в `_perform_attack`/`_perform_called_shot` пишется в `GameManager.player_data.hp` и вызывает `check_player_death()` (death flow).
+- `tests/test_player_combat.gd`: 11/11 PASS; регрессия 13 Godot-скриптов ALL PASS.
+
+
+## Weapon data mapping for combatants (2026-12-12)
+
+- `GameManager.build_combat_weapon(item)`: item-database поля → поля, которые читает `CombatSystem` (`skill_required` → `skill`, `crit_chance_bonus` → `crit_chance`, `damage_type` строка → `DamageType` enum `COMBAT_DAMAGE_TYPES` NORMAL 0/LASER 1/FIRE 2/PLASMA 3/ELECTRICAL 4/EXPLOSIVE 5/MELEE 6, патроны из `default_ammo`/`magazine_capacity`).
+- `build_player_combatant()` использует маппинг для экипированного оружия; armor по-прежнему передаётся как `damage_resistance`/`damage_threshold` (D-4 PARTIAL для брони).
+- `tests/test_player_combat.gd`: 18/18 PASS; playthrough 19/19, death 18/18.
